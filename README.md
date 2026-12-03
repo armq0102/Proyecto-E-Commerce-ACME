@@ -1,72 +1,56 @@
-# Proyecto de grado ADSO | ACME E-commerce
+# ACME E-commerce | Proyecto de grado ADSO
 
-Plataforma de comercio electrónico desarrollada como proyecto de grado durante la formación en **Tecnología en Análisis y Desarrollo de Software (ADSO) del SENA**. El objetivo fue integrar una tienda web, una API y un panel administrativo, aplicando prácticas de desarrollo y decisiones técnicas cercanas a un entorno profesional.
+Este fue mi proyecto de grado para la Tecnología en Análisis y Desarrollo de Software (ADSO) del SENA. Desarrollé una tienda virtual con catálogo, carrito, cuentas de usuario, pagos y un panel de administración. Quise integrar en un solo proyecto el frontend, una API y una base de datos, y trabajar el flujo completo de pedidos e inventario.
 
-La arquitectura está preparada para un despliegue de producción. El proyecto está desplegado y configurado en **sandbox** para fines académicos y de simulación; los pagos de Wompi se realizan en modo de pruebas y no representan cobros reales.
+La aplicación está desplegada en Render en un entorno sandbox con fines académicos y de simulación. La arquitectura está preparada para un despliegue de producción, pero los pagos se realizan con Wompi en modo de pruebas y no se procesan cobros reales.
 
 **Entorno documentado:** [Tienda](https://acme-1zib.onrender.com) · [API](https://priyecto-e-comerce-acme.onrender.com)
 
-## Funcionalidades principales
+## Qué permite hacer
 
-- **Tienda:** catálogo de productos sincronizado con la API, carrito persistente en el navegador, perfil de usuario e historial de pedidos.
-- **Autenticación:** registro e inicio de sesión con JWT, roles de usuario y administración, y estados de cuenta activo o suspendido.
-- **Administración:** creación, edición y eliminación de productos; control de inventario; gestión de usuarios; consulta de pedidos y actualización de sus estados.
-- **Pagos:** creación de órdenes antes de iniciar el pago, integración con el checkout de Wompi y confirmación de transacciones aprobadas mediante webhook.
-- **Imágenes:** carga de imágenes de productos a Cloudinary desde el panel administrativo.
+- Consultar productos, agregarlos a un carrito y revisar el historial de pedidos.
+- Crear una cuenta e iniciar sesión con autenticación JWT.
+- Administrar productos, inventario, usuarios y estados de pedidos desde un panel protegido por rol.
+- Iniciar un pago en el checkout de Wompi y recibir su resultado mediante un webhook.
+- Subir imágenes de productos a Cloudinary desde el panel administrativo.
 
-## Tecnologías
+## Lenguajes y tecnologías
 
-| Categoría | Tecnologías |
-| --- | --- |
-| Frontend | HTML, CSS y JavaScript (vanilla) |
-| Backend | Node.js y Express.js |
-| Base de datos | MongoDB y Mongoose |
-| Validación y seguridad | Zod, JWT, bcrypt, `express-rate-limit`, CORS con lista de orígenes permitidos |
-| Servicios externos | Wompi para pagos, Cloudinary para imágenes, Render para despliegue |
-| Pruebas | Jest, Supertest y MongoDB Memory Server |
+- **Lenguajes:** JavaScript, HTML y CSS. JavaScript se utiliza en el frontend y el backend.
+- **Frontend:** HTML, CSS y JavaScript sin frameworks.
+- **Backend:** Node.js y Express.
+- **Base de datos:** MongoDB y Mongoose.
+- **Autenticación y validación:** JWT, bcrypt y Zod.
+- **Seguridad de solicitudes:** `express-rate-limit`, CORS con orígenes permitidos y validación de la firma SHA-256 de los webhooks.
+- **Servicios externos:** Wompi para el flujo de pago, Cloudinary para imágenes y Render para el despliegue.
+- **Pruebas:** Jest, Supertest y MongoDB Memory Server.
 
-## Arquitectura y flujo de datos
+## Cómo funciona
 
-La interfaz estática se comunica con la API mediante solicitudes HTTP. El backend contiene las rutas, validaciones, reglas de negocio y acceso a MongoDB. Cloudinary almacena las imágenes de productos y Wompi gestiona el checkout y notifica el resultado del pago a la API.
+La tienda web y el panel administrativo son páginas estáticas que envían solicitudes HTTP a una API hecha con Express. La API aplica las reglas de negocio y lee o guarda usuarios, productos y pedidos en MongoDB mediante Mongoose. Las imágenes se envían a Cloudinary.
 
-```mermaid
-flowchart LR
-    Browser["Tienda web y panel administrativo"] -->|"HTTP / JSON"| API["API Node.js / Express"]
-    API -->|"Mongoose"| DB[("MongoDB")]
-    API -->|"Carga de imágenes"| Cloudinary["Cloudinary"]
-    Browser -->|"Redirección al checkout"| Wompi["Wompi · sandbox"]
-    Wompi -->|"Webhook de transacción"| API
-```
+Para pagar, el usuario inicia el proceso desde la tienda y la API valida los productos y las cantidades con la información guardada en la base de datos. El backend crea primero una orden pendiente y prepara la redirección al checkout de Wompi. Cuando Wompi envía el webhook, la API comprueba la firma y el estado de la transacción. Si el pago fue aprobado, actualiza el pedido y descuenta el inventario dentro de una transacción de MongoDB.
 
-En el flujo de pago, el backend valida el carrito con los productos y precios almacenados, crea una orden pendiente y genera la referencia de pago. Después del checkout, Wompi envía el evento de transacción: la API valida su firma y, si el pago fue aprobado, actualiza la orden y descuenta el inventario dentro de una transacción de MongoDB.
+## Decisiones técnicas que vale la pena destacar
 
-## Decisiones técnicas y aspectos destacados
+- La orden se guarda antes de iniciar el pago, de modo que el pedido y la sesión de pago quedan relacionados desde el comienzo.
+- El total se calcula en el backend a partir de los productos almacenados, en lugar de confiar en los precios enviados por el navegador.
+- El webhook valida la firma de integridad y comprueba si la transacción ya fue procesada para evitar duplicar cambios.
+- La confirmación del pedido y el descuento del inventario se realizan juntos. Si falla la actualización del stock, se revierte la transacción.
+- Las rutas administrativas validan los datos recibidos y entregan los listados de productos, pedidos y usuarios de forma paginada.
 
-- **La orden existe antes del pago:** permite mantener un registro del pedido y asociarlo a su sesión de pago desde el inicio del proceso.
-- **Validación del webhook:** se comprueba la firma de integridad SHA-256 y se procesan solo los eventos y estados esperados.
-- **Procesamiento idempotente:** se evita volver a aplicar una transacción ya registrada o una orden ya pagada.
-- **Actualización atómica del inventario:** el cambio de stock y el estado pagado de la orden se confirman juntos; si una operación falla, la transacción se revierte.
-- **Validación de solicitudes:** Zod valida datos de entrada en rutas críticas y la API aplica límites de solicitudes en rutas generales y de autenticación.
-- **Gestión administrativa paginada:** los listados de productos, pedidos y usuarios entregan información de paginación para facilitar su consulta.
+## Estructura
 
-## Estructura del proyecto
-
-- `index.html`, páginas HTML, `STYLE.css` y scripts en la raíz: interfaz de la tienda.
-- `admin.html`, `admin.css` y `admin.js`: panel administrativo.
-- `backend/routes/`: rutas de la API.
-- `backend/controllers/`: lógica de autenticación, pedidos y pagos.
+- `index.html`, otras páginas HTML, `STYLE.css` y scripts en la raíz: tienda web.
+- `admin.html`, `admin.css` y `admin.js`: panel de administración.
+- `backend/routes/` y `backend/controllers/`: API y lógica de las operaciones.
 - `backend/*.model.js`: modelos de MongoDB.
 - `backend/__tests__/`: pruebas automatizadas.
-- `images/`: recursos gráficos locales de la interfaz.
+- `images/`: recursos gráficos locales.
 
-## Instalación y configuración local
+## Ejecutar localmente
 
-### Requisitos
-
-- Node.js 18 o superior y npm.
-- MongoDB 7 o una instancia de MongoDB Atlas.
-
-### Preparar el backend
+Necesitas Node.js 18 o superior, npm y una instancia de MongoDB 7 o MongoDB Atlas.
 
 ```bash
 git clone https://github.com/armq0102/Proyecto-E-Commerce-ACME.git
@@ -75,42 +59,40 @@ npm install
 cp .env.example .env
 ```
 
-Edita `backend/.env` con los valores de tu entorno. Como mínimo, configura la conexión `MONGO_URI` y un `JWT_SECRET`. Para las funciones integradas, completa las credenciales de sandbox de Wompi (`WOMPI_PUBLIC_KEY_TEST` y `WOMPI_INTEGRITY_SECRET_TEST`) y las variables de Cloudinary (`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`). Configura también `FRONTEND_URL` para el origen desde el que servirás la interfaz. No subas archivos `.env` con credenciales reales.
+Completa `backend/.env` con, al menos, `MONGO_URI` y `JWT_SECRET`. Para probar los pagos en sandbox configura `WOMPI_PUBLIC_KEY_TEST` y `WOMPI_INTEGRITY_SECRET_TEST`; para cargar imágenes, configura `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`. Ajusta `FRONTEND_URL` al origen desde el que servirás la interfaz. No subas credenciales reales al repositorio.
 
-Inicia el servidor desde `backend/`:
+Inicia la API desde `backend/`:
 
 ```bash
 npm run dev
 ```
 
-El servidor queda disponible por defecto en `http://localhost:3000`. Para probar la interfaz localmente, sírvela desde la raíz del proyecto en `http://localhost:5500` y configura `config.js` para usar la API local en `http://localhost:3000/api`.
+Por defecto, la API escucha en `http://localhost:3000`. Para probar el frontend, sirve la raíz del proyecto en `http://localhost:5500` y cambia `config.js` para apuntar a `http://localhost:3000/api`.
 
-El script opcional `npm run seed` **elimina y vuelve a crear los productos y usuarios** de la base conectada. Úsalo solo con una base de datos de desarrollo que puedas reinicializar.
+El comando `npm run seed` borra los productos y usuarios actuales de la base conectada y los vuelve a crear con datos de ejemplo. Úsalo solo en una base de desarrollo que puedas reinicializar.
 
-### Pruebas
+## Pruebas
 
-Desde `backend/`:
+Desde `backend/`, ejecuta:
 
 ```bash
 npm test
 ```
 
-Las pruebas están configuradas con Jest, Supertest y MongoDB Memory Server. Este comando ejecuta las pruebas existentes; no implica que se hayan ejecutado en cada cambio.
+El proyecto incluye pruebas de backend configuradas con Jest, Supertest y MongoDB Memory Server.
 
-## Endpoints principales
+## Rutas principales de la API
 
-| Área | Método y ruta |
-| --- | --- |
-| Autenticación | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `PUT /api/auth/update` |
-| Productos | `GET /api/products` |
-| Pedidos | `POST /api/orders`, `GET /api/orders` |
-| Pagos | `POST /api/payments/create-transaction`, `POST /api/payments/webhook` |
-| Administración | `GET /api/admin/products`, `POST /api/admin/products`, `PUT /api/admin/products/:id`, `GET /api/admin/orders`, `PATCH /api/admin/orders/:id/status`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/status` |
+- **Autenticación:** `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `PUT /api/auth/update`.
+- **Productos:** `GET /api/products`.
+- **Pedidos:** `POST /api/orders`, `GET /api/orders`.
+- **Pagos:** `POST /api/payments/create-transaction`, `POST /api/payments/webhook`.
+- **Administración:** productos, pedidos y usuarios bajo `/api/admin/`.
 
-## Despliegue y alcance
+## Estado y alcance
 
-El proyecto está configurado para desplegar sus componentes en Render y utiliza MongoDB Atlas, Cloudinary y Wompi. El entorno actual es sandbox, con fines académicos y de simulación. La arquitectura está preparada para un despliegue de producción, pero este README no afirma que el sistema esté procesando pagos reales ni operando en producción.
+Este es un proyecto académico con enfoque profesional. Está desplegado en sandbox para simulación y pruebas; no procesa pagos reales. La arquitectura está preparada para un despliegue de producción, sujeto a la configuración de los servicios y credenciales correspondientes.
 
 ---
 
-Proyecto de grado desarrollado por **Anthony Martinez** en el marco de la formación ADSO del SENA.
+Desarrollado por **Anthony Martinez** como proyecto de grado ADSO del SENA.
